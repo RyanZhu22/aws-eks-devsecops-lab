@@ -1,0 +1,49 @@
+# === DevSecOps Security Guardrails (NEVER commit secrets or cloud state!) ===
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+*secret*.yaml
+*secret*.yml
+!*.example.yaml
+
+# === Terraform ===
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+crash.*.log
+*.tfvars
+!*.tfvars.example
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+
+# === OS & IDE ===
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# === Common Build & Runtime Outputs ===
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+target/
+bin/
+obj/
+dist/
+build/
+coverage/
+*.log
