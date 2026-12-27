@@ -1,0 +1,7 @@
+target/
+.git/
+.env
+.env.*
+docker-compose.yml
+*.md
+.DS_Store
