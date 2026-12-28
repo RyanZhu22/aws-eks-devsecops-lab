@@ -23,3 +23,14 @@ output "foundation_backend_hcl" {
     use_lockfile = true
   EOT
 }
+
+output "cluster_backend_hcl" {
+  description = "Copy into infra/cluster/backend.hcl (gitignored) to initialize ephemeral cluster state"
+  value       = <<-EOT
+    bucket       = "${aws_s3_bucket.tfstate.id}"
+    key          = "cluster/terraform.tfstate"
+    region       = "${var.aws_region}"
+    encrypt      = true
+    use_lockfile = true
+  EOT
+}

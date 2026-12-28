@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (gitignored) and set your /32 IP from https://checkip.amazonaws.com
+aws_region         = "ap-east-1"
+environment        = "dev"
+single_nat_gateway = true
+admin_cidr_blocks  = ["203.0.113.10/32"]

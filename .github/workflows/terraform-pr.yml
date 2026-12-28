@@ -42,7 +42,7 @@ jobs:
       - name: Validate root Terraform stacks
         run: |
           set -euo pipefail
-          for stack in infra/bootstrap infra/foundation; do
+          for stack in infra/bootstrap infra/foundation infra/cluster; do
             echo "=== Validating ${stack} ==="
             terraform -chdir="${stack}" init -backend=false -input=false
             terraform -chdir="${stack}" validate
