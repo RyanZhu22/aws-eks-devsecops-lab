@@ -12,17 +12,21 @@ A production-oriented cloud-native reference lab demonstrating end-to-end **DevS
 ## Repository Structure
 ```text
 .
-├── .github/workflows/   # CI, DevSecOps security gates, and Terraform PR plan workflows
-├── app/                 # Containerized backend microservice (non-root multi-stage Dockerfile)
-├── infra/               # Modular Terraform code for AWS (VPC, ECR, RDS, EKS, IAM)
-├── k8s-gitops/          # Helm charts / Kustomize manifests, Kyverno policies, ArgoCD apps
-└── docs/
-    ├── postmortems/     # SRE failure drill incident reports (Post-mortems)
-    └── learning-notes.md
+├── .github/workflows/   # App DevSecOps CI (OIDC -> ECR) & Terraform IaC security/plan CI
+├── app/                 # Hardened Java 21 Spring Boot 4 microservice (non-root multi-stage Dockerfile)
+├── infra/               # Lifecycle-separated modular Terraform (bootstrap, foundation, cluster)
+│   ├── bootstrap/       # S3 remote state bucket + native S3 lockfile (TLS-only, versioned)
+│   ├── foundation/      # Permanent near-zero-cost layer (ECR + GitHub OIDC IAM roles)
+│   └── modules/         # Reusable Terraform modules (ecr, github-oidc, vpc, rds, eks)
+├── k8s-gitops/          # Helm/Kustomize manifests, Kyverno policies, ESO, ArgoCD apps
+├── docs/
+│   ├── postmortems/     # Blameless SRE failure drill incident post-mortems
+│   └── learning-notes.md
+└── Makefile             # Standardized local validation, FinOps up/down, and GitHub var sync
 ```
 
-## Progress Tracker
-- [x] Week 0: Local WSL2 toolchain, AWS IAM/MFA & budget guardrails, repo bootstrap
-- [ ] Weeks 1–4: Containerization, GitHub Actions CI, DevSecOps gates, OIDC → AWS ECR
-- [ ] Weeks 5–8: Terraform multi-AZ VPC, AWS EKS/RDS, ArgoCD GitOps, Checkov IaC CI
-- [ ] Weeks 9–12: K8s hardening (Kyverno/ESO/NetworkPolicy), Observability, 4 SRE failure drills
+## Architecture Milestones
+- [x] **Phase 1 — Hardened Microservice & DevSecOps CI**: Java 21 / Spring Boot 4.2.1 (0 HIGH/CRITICAL CVEs), non-root `uid=10001` multi-stage image, Gitleaks, Semgrep SAST, Checkstyle + unit tests, Trivy FS/Image blocking gates, SARIF upload, CycloneDX SBOM.
+- [x] **Phase 2 — Terraform Remote State, GitHub OIDC & IaC Security CI**: Lifecycle-separated S3 remote state (`use_lockfile`), immutable Amazon ECR with FinOps retention cap, branch-pinned GitHub OIDC roles (zero static AWS keys), Trivy + Checkov PR gates.
+- [ ] **Phase 3 — Modular VPC / RDS / EKS & ArgoCD GitOps**: 2-AZ VPC, private PostgreSQL, Amazon EKS (IRSA), Helm/Kustomize, External Secrets Operator, Default-Deny `NetworkPolicy`, Kyverno.
+- [ ] **Phase 4 — Observability & SRE Failure Drills**: `kube-prometheus-stack` + Loki, RED/JVM dashboards, SLI/SLO burn-rate alerts, and 3+ documented blameless post-mortems.

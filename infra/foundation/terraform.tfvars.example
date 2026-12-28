@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (gitignored) and set your bootstrap state bucket name
+aws_region           = "ap-east-1"
+github_org           = "RyanZhu22"
+github_repo          = "aws-eks-devsecops-lab"
+ecr_repository_name  = "lab-service"
+create_oidc_provider = true
+tf_state_bucket_name = "aws-eks-devsecops-lab-tfstate-123456789012-ap-east-1"
