@@ -2,7 +2,7 @@ SHELL := /usr/bin/env bash
 AWS_REGION ?= ap-east-1
 REPO ?= RyanZhu22/aws-eks-devsecops-lab
 
-.PHONY: help aws-check app-test app-scan tf-fmt tf-validate tf-scan bootstrap-up foundation-init foundation-plan foundation-up gh-set-vars
+.PHONY: help aws-check app-test app-scan tf-fmt tf-validate tf-scan bootstrap-up foundation-init foundation-plan foundation-up gh-set-vars cluster-plan cluster-up cluster-down cluster-kubeconfig
 
 help: ## Show available DevSecOps & FinOps automation targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -25,7 +25,7 @@ tf-fmt: ## Format all Terraform files recursively
 	terraform fmt -recursive infra
 
 tf-validate: ## Validate all Terraform root stacks offline (no AWS creds needed)
-	@for stack in infra/bootstrap infra/foundation; do \
+	@for stack in infra/bootstrap infra/foundation infra/cluster; do \
 		echo "=== Validating $$stack ==="; \
 		terraform -chdir="$$stack" init -backend=false -input=false >/dev/null && \
 		terraform -chdir="$$stack" validate; \
@@ -80,3 +80,41 @@ gh-set-vars: ## Sync Terraform foundation outputs to GitHub Actions repo variabl
 	gh variable set ECR_REPOSITORY --repo "$(REPO)" --body "$$ECR_REPO"; \
 	gh variable set TF_STATE_BUCKET --repo "$(REPO)" --body "$$BUCKET"; \
 	echo "GitHub Actions variables configured for OIDC push & PR plan."
+
+cluster-plan: aws-check ## Plan ephemeral VPC + EKS + RDS stack with your /32 public IP
+	@set -euo pipefail; \
+	MY_IP="$$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')/32"; \
+	echo "Restricting EKS API public access strictly to $$MY_IP"; \
+	if [ ! -s infra/cluster/backend.hcl ]; then \
+		terraform -chdir=infra/bootstrap output -raw cluster_backend_hcl > infra/cluster/backend.hcl; \
+	fi; \
+	terraform -chdir=infra/cluster init -backend-config=backend.hcl; \
+	terraform -chdir=infra/cluster plan \
+		-var="aws_region=$(AWS_REGION)" \
+		-var="admin_cidr_blocks=[\"$$MY_IP\"]"
+
+cluster-up: aws-check ## Spin up ephemeral VPC + EKS + RDS (~HKD 1.65/hr — ALWAYS run 'make cluster-down' after session!)
+	@set -euo pipefail; \
+	MY_IP="$$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')/32"; \
+	echo "=== FinOps Reminder: EKS+NAT+RDS costs ~HKD 1.65/hr. Set a 2-hour timer and run 'make cluster-down' when done! ==="; \
+	echo "Restricting EKS API public access strictly to $$MY_IP"; \
+	if [ ! -s infra/cluster/backend.hcl ]; then \
+		terraform -chdir=infra/bootstrap output -raw cluster_backend_hcl > infra/cluster/backend.hcl; \
+	fi; \
+	terraform -chdir=infra/cluster init -backend-config=backend.hcl; \
+	terraform -chdir=infra/cluster apply \
+		-var="aws_region=$(AWS_REGION)" \
+		-var="admin_cidr_blocks=[\"$$MY_IP\"]"
+
+cluster-kubeconfig: aws-check ## Configure local kubectl to talk to the live EKS cluster
+	@set -euo pipefail; \
+	CLUSTER=$$(terraform -chdir=infra/cluster output -raw cluster_name); \
+	aws eks update-kubeconfig --region "$(AWS_REGION)" --name "$$CLUSTER"
+
+cluster-down: aws-check ## Destroy ephemeral VPC + EKS + RDS stack immediately (preserves permanent ECR + OIDC)
+	@set -euo pipefail; \
+	MY_IP="$$(curl -fsS https://checkip.amazonaws.com | tr -d '[:space:]')/32"; \
+	terraform -chdir=infra/cluster init -backend-config=backend.hcl; \
+	terraform -chdir=infra/cluster destroy \
+		-var="aws_region=$(AWS_REGION)" \
+		-var="admin_cidr_blocks=[\"$$MY_IP\"]"
