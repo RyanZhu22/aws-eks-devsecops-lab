@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "Primary AWS region for remote state storage (ap-east-1 = Hong Kong, ap-southeast-1 = Singapore)"
   type        = string
-  default     = "ap-east-1"
+  default     = "ap-southeast-1"
 }
 
 variable "project_name" {

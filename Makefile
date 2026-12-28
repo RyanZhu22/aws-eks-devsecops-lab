@@ -1,5 +1,5 @@
 SHELL := /usr/bin/env bash
-AWS_REGION ?= ap-east-1
+AWS_REGION ?= ap-southeast-1
 REPO ?= RyanZhu22/aws-eks-devsecops-lab
 
 .PHONY: help aws-check app-test app-scan tf-fmt tf-validate tf-scan bootstrap-up foundation-init foundation-plan foundation-up gh-set-vars cluster-plan cluster-up cluster-down cluster-kubeconfig

@@ -192,39 +192,53 @@ jobs:
           retention-days: 14
 
       - name: Assume AWS IAM Role via GitHub OIDC (zero static keys)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_ECR_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-east-1' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
           role-session-name: gha-ecr-push-${{ github.run_id }}
 
       - name: Log in to Amazon ECR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Push scanned immutable image to Amazon ECR
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY || 'lab-service' }}
           IMAGE_TAG: ${{ steps.meta.outputs.tag }}
+          AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
         run: |
           set -euo pipefail
           REMOTE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
-          docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${REMOTE_URI}"
-          docker push "${REMOTE_URI}"
-          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${REMOTE_URI}")"
+          if EXISTING_DIGEST="$(aws ecr describe-images \
+            --region "${AWS_REGION}" \
+            --repository-name "${ECR_REPOSITORY}" \
+            --image-ids "imageTag=${IMAGE_TAG}" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text 2>/dev/null)" && [[ -n "${EXISTING_DIGEST}" && "${EXISTING_DIGEST}" != "None" ]]; then
+            echo "Immutable image tag ${IMAGE_TAG} already exists (${EXISTING_DIGEST}); skipping push."
+            DIGEST="${ECR_REGISTRY}/${ECR_REPOSITORY}@${EXISTING_DIGEST}"
+            STATUS="Already present (idempotent skip)"
+          else
+            docker tag "${IMAGE_NAME}:${IMAGE_TAG}" "${REMOTE_URI}"
+            docker push "${REMOTE_URI}"
+            DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${REMOTE_URI}")"
+            STATUS="Pushed"
+          fi
           {
             echo "### Amazon ECR Push Summary"
+            echo "- **Status**: ${STATUS}"
             echo "- **Immutable Tag**: \`${REMOTE_URI}\`"
             echo "- **Digest**: \`${DIGEST}\`"
             echo "- **Auth Method**: GitHub OIDC -> IAM Role (zero static AWS keys)"
           } >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Note skipped ECR push when OIDC role is not configured
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN == ''
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN == ''
         run: |
           {
             echo "### Amazon ECR Push Skipped"
