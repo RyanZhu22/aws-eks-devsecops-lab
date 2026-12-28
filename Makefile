@@ -34,11 +34,12 @@ tf-validate: ## Validate all Terraform root stacks offline (no AWS creds needed)
 tf-scan: ## Run local Trivy IaC misconfiguration scan on infra/
 	trivy config --severity HIGH,CRITICAL --exit-code 1 infra
 
-k8s-validate: ## Render Kustomize overlays (kind & eks) offline
-	@for overlay in kind eks; do \
-		echo "=== Rendering k8s-gitops/overlays/$$overlay ==="; \
-		kubectl kustomize "k8s-gitops/overlays/$$overlay" >/dev/null && echo "OK: $$overlay"; \
+k8s-validate: ## Render Kustomize overlays (kind, eks & observability) and validate Grafana JSON
+	@for overlay in overlays/kind overlays/eks observability; do \
+		echo "=== Rendering k8s-gitops/$$overlay ==="; \
+		kubectl kustomize "k8s-gitops/$$overlay" >/dev/null && echo "OK: $$overlay"; \
 	done
+	@ruby -ryaml -rjson -e 'd = YAML.load_file("k8s-gitops/observability/grafana-dashboard-configmap.yaml"); j = JSON.parse(d["data"]["lab-service-sre-overview.json"]); puts "OK: Grafana dashboard (\"#{j["title"]}\", #{j["panels"].size} panels)"'
 
 k8s-scan: ## Render Kustomize overlays and run Trivy K8s misconfiguration scan
 	@set -euo pipefail; \
@@ -47,6 +48,7 @@ k8s-scan: ## Render Kustomize overlays and run Trivy K8s misconfiguration scan
 	for overlay in kind eks; do \
 		kubectl kustomize "k8s-gitops/overlays/$$overlay" > "$$TMP_DIR/$$overlay.yaml"; \
 	done; \
+	kubectl kustomize "k8s-gitops/observability" > "$$TMP_DIR/observability.yaml"; \
 	trivy config --severity HIGH,CRITICAL --exit-code 1 "$$TMP_DIR"
 
 bootstrap-up: aws-check ## One-time: create S3 remote state bucket (~HKD 0/month)

@@ -1,0 +1,56 @@
+# FinOps-tuned kube-prometheus-stack values for free local kind & ephemeral t3.medium Spot EKS nodes.
+# Production note: enable persistent volumes, HA replicas (2+), remote_write, and external Alertmanager routing (PagerDuty/Slack).
+
+prometheus:
+  prometheusSpec:
+    retention: 2d
+    # Pick up ServiceMonitors / PrometheusRules across namespaces labeled release=kube-prometheus-stack
+    serviceMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 768Mi
+
+grafana:
+  enabled: true
+  defaultDashboardsEnabled: true
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 300m
+      memory: 384Mi
+  # Access locally via port-forward rather than paying for a second public ALB:
+  #   kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
+  service:
+    type: ClusterIP
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 25m
+        memory: 64Mi
+      limits:
+        cpu: 100m
+        memory: 128Mi
+
+# Disable control-plane scrapers unavailable on managed AWS EKS control plane
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
