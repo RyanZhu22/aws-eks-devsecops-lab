@@ -13,6 +13,18 @@ variable "github_repo" {
   type        = string
 }
 
+variable "github_owner_id" {
+  description = "Permanent numeric GitHub owner ID for immutable OIDC subject pinning (prevents repo-rename hijacking)"
+  type        = string
+  default     = ""
+}
+
+variable "github_repo_id" {
+  description = "Permanent numeric GitHub repository ID for immutable OIDC subject pinning"
+  type        = string
+  default     = ""
+}
+
 variable "deploy_branch" {
   description = "Branch allowed to push immutable container images to ECR"
   type        = string

@@ -22,6 +22,18 @@ variable "github_repo" {
   default     = "aws-eks-devsecops-lab"
 }
 
+variable "github_owner_id" {
+  description = "Permanent numeric GitHub owner ID for immutable OIDC subject claims"
+  type        = string
+  default     = "109271338"
+}
+
+variable "github_repo_id" {
+  description = "Permanent numeric GitHub repository ID for immutable OIDC subject claims"
+  type        = string
+  default     = "1512626701"
+}
+
 variable "ecr_repository_name" {
   description = "Private Amazon ECR repository name"
   type        = string
