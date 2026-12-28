@@ -18,8 +18,12 @@ data "aws_iam_openid_connect_provider" "existing" {
 
 locals {
   oidc_provider_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : data.aws_iam_openid_connect_provider.existing[0].arn
-  github_repo_slug  = "${var.github_org}/${var.github_repo}"
-  account_id        = data.aws_caller_identity.current.account_id
+  github_sub_prefix = (
+    var.github_owner_id != "" && var.github_repo_id != ""
+    ? "repo:${var.github_org}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
+    : "repo:${var.github_org}/${var.github_repo}"
+  )
+  account_id = data.aws_caller_identity.current.account_id
 }
 
 # ------------------------------------------------------------------------------
@@ -45,7 +49,7 @@ data "aws_iam_policy_document" "ecr_push_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.github_repo_slug}:ref:refs/heads/${var.deploy_branch}"]
+      values   = ["${local.github_sub_prefix}:ref:refs/heads/${var.deploy_branch}"]
     }
   }
 }
@@ -116,11 +120,11 @@ data "aws_iam_policy_document" "terraform_plan_trust" {
     }
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values = [
-        "repo:${local.github_repo_slug}:pull_request",
-        "repo:${local.github_repo_slug}:ref:refs/heads/${var.deploy_branch}",
+        "${local.github_sub_prefix}:pull_request",
+        "${local.github_sub_prefix}:ref:refs/heads/${var.deploy_branch}",
       ]
     }
   }

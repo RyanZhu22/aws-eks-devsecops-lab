@@ -91,7 +91,7 @@ jobs:
         uses: aws-actions/configure-aws-credentials@v6
         with:
           role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'ap-east-1' }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
           role-session-name: gha-tf-plan-${{ github.run_id }}
 
       - name: Set up Terraform
@@ -103,13 +103,13 @@ jobs:
         id: plan
         working-directory: infra/foundation
         env:
-          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'ap-east-1' }}
+          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'ap-southeast-1' }}
           TF_VAR_tf_state_bucket_name: ${{ vars.TF_STATE_BUCKET }}
         run: |
           terraform init -input=false \
             -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
             -backend-config="key=foundation/terraform.tfstate" \
-            -backend-config="region=${{ vars.AWS_REGION || 'ap-east-1' }}"
+            -backend-config="region=${{ vars.AWS_REGION || 'ap-southeast-1' }}"
           terraform plan -no-color -input=false | tee plan.txt
 
       - name: Comment Terraform Plan summary on PR

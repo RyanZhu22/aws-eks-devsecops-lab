@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region for permanent foundation resources (ap-east-1 = Hong Kong, ap-southeast-1 = Singapore)"
   type        = string
-  default     = "ap-east-1"
+  default     = "ap-southeast-1"
 }
 
 variable "project_name" {
@@ -20,6 +20,18 @@ variable "github_repo" {
   description = "GitHub repository name"
   type        = string
   default     = "aws-eks-devsecops-lab"
+}
+
+variable "github_owner_id" {
+  description = "Permanent numeric GitHub owner ID for immutable OIDC subject claims"
+  type        = string
+  default     = "109271338"
+}
+
+variable "github_repo_id" {
+  description = "Permanent numeric GitHub repository ID for immutable OIDC subject claims"
+  type        = string
+  default     = "1512626701"
 }
 
 variable "ecr_repository_name" {
