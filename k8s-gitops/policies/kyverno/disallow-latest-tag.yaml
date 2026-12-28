@@ -1,0 +1,42 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: disallow-latest-tag
+  annotations:
+    policies.kyverno.io/title: Disallow Latest Image Tag
+    policies.kyverno.io/category: Supply Chain Security
+    policies.kyverno.io/severity: high
+    policies.kyverno.io/description: >-
+      Production workloads must pin immutable tags (e.g. sha-<git-sha>) or digests rather than ':latest' or untagged images.
+spec:
+  validationFailureAction: Enforce
+  background: true
+  rules:
+    - name: require-image-tag
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - lab-app
+      validate:
+        message: "An explicit image tag is required (no untagged images allowed in lab-app)."
+        pattern:
+          spec:
+            containers:
+              - image: "*:*"
+    - name: disallow-latest
+      match:
+        any:
+          - resources:
+              kinds:
+                - Pod
+              namespaces:
+                - lab-app
+      validate:
+        message: "Using the mutable ':latest' tag is prohibited in lab-app; use immutable sha-* tags."
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"

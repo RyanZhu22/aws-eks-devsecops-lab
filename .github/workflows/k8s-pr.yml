@@ -1,0 +1,75 @@
+name: Kubernetes GitOps DevSecOps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'k8s-gitops/**'
+      - '.github/workflows/k8s-pr.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'k8s-gitops/**'
+      - '.github/workflows/k8s-pr.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: k8s-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  KUBECONFORM_VERSION: 0.8.0
+
+jobs:
+  k8s-validate-and-scan:
+    name: Kustomize, Kubeconform, Trivy & Checkov
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install verified kubeconform binary
+        run: |
+          set -euo pipefail
+          BASE_URL="https://github.com/yannh/kubeconform/releases/download/v${KUBECONFORM_VERSION}"
+          ARCHIVE="kubeconform-linux-amd64.tar.gz"
+          curl -fsSLO "${BASE_URL}/${ARCHIVE}"
+          curl -fsSLO "${BASE_URL}/CHECKSUMS"
+          grep " ${ARCHIVE}$" CHECKSUMS | sha256sum -c -
+          tar -xzf "${ARCHIVE}" kubeconform
+          sudo mv kubeconform /usr/local/bin/kubeconform
+          rm -f "${ARCHIVE}" CHECKSUMS
+
+      - name: Render Kustomize overlays and validate schemas with kubeconform
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/rendered
+          for overlay in kind eks; do
+            echo "=== Rendering k8s-gitops/overlays/${overlay} ==="
+            kubectl kustomize "k8s-gitops/overlays/${overlay}" > "/tmp/rendered/${overlay}.yaml"
+            kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "/tmp/rendered/${overlay}.yaml"
+          done
+          echo "=== Validating Kyverno & ArgoCD manifests ==="
+          kubeconform -strict -summary -ignore-missing-schemas k8s-gitops/policies/kyverno k8s-gitops/argocd
+
+      - name: Trivy Kubernetes misconfiguration gate (blocks HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: /tmp/rendered
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: table
+
+      - name: Checkov Kubernetes compliance scan (rendered overlays)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: /tmp/rendered
+          framework: kubernetes
+          output_format: cli
+          soft_fail: false
+          compact: true
+          quiet: true

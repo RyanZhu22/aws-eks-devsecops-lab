@@ -2,7 +2,7 @@ SHELL := /usr/bin/env bash
 AWS_REGION ?= ap-southeast-1
 REPO ?= RyanZhu22/aws-eks-devsecops-lab
 
-.PHONY: help aws-check app-test app-scan tf-fmt tf-validate tf-scan bootstrap-up foundation-init foundation-plan foundation-up gh-set-vars cluster-plan cluster-up cluster-down cluster-kubeconfig
+.PHONY: help aws-check app-test app-scan tf-fmt tf-validate tf-scan k8s-validate k8s-scan bootstrap-up foundation-init foundation-plan foundation-up gh-set-vars cluster-plan cluster-up cluster-down cluster-kubeconfig
 
 help: ## Show available DevSecOps & FinOps automation targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
@@ -33,6 +33,21 @@ tf-validate: ## Validate all Terraform root stacks offline (no AWS creds needed)
 
 tf-scan: ## Run local Trivy IaC misconfiguration scan on infra/
 	trivy config --severity HIGH,CRITICAL --exit-code 1 infra
+
+k8s-validate: ## Render Kustomize overlays (kind & eks) offline
+	@for overlay in kind eks; do \
+		echo "=== Rendering k8s-gitops/overlays/$$overlay ==="; \
+		kubectl kustomize "k8s-gitops/overlays/$$overlay" >/dev/null && echo "OK: $$overlay"; \
+	done
+
+k8s-scan: ## Render Kustomize overlays and run Trivy K8s misconfiguration scan
+	@set -euo pipefail; \
+	TMP_DIR=$$(mktemp -d); \
+	trap 'rm -rf "$$TMP_DIR"' EXIT; \
+	for overlay in kind eks; do \
+		kubectl kustomize "k8s-gitops/overlays/$$overlay" > "$$TMP_DIR/$$overlay.yaml"; \
+	done; \
+	trivy config --severity HIGH,CRITICAL --exit-code 1 "$$TMP_DIR"
 
 bootstrap-up: aws-check ## One-time: create S3 remote state bucket (~HKD 0/month)
 	@set -euo pipefail; \

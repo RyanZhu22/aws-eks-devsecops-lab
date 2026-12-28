@@ -1,0 +1,40 @@
+# External Secrets Operator syncs KMS-encrypted SSM Parameter Store SecureString values (USD 0/mo)
+# into a Kubernetes Secret via IRSA — zero plaintext credentials committed to Git.
+apiVersion: external-secrets.io/v1beta1
+kind: ClusterSecretStore
+metadata:
+  name: aws-ssm-store
+spec:
+  provider:
+    aws:
+      service: ParameterStore
+      region: ap-southeast-1
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  name: lab-service-db
+  namespace: lab-app
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: aws-ssm-store
+    kind: ClusterSecretStore
+  target:
+    name: lab-service-db
+    creationPolicy: Owner
+  data:
+    - secretKey: DB_URL
+      remoteRef:
+        key: /aws-eks-devsecops-lab/dev/db/url
+    - secretKey: DB_USERNAME
+      remoteRef:
+        key: /aws-eks-devsecops-lab/dev/db/username
+    - secretKey: DB_PASSWORD
+      remoteRef:
+        key: /aws-eks-devsecops-lab/dev/db/password

@@ -244,3 +244,39 @@ jobs:
             echo "### Amazon ECR Push Skipped"
             echo "All DevSecOps security gates passed. Set repository variables \`AWS_ECR_ROLE_ARN\`, \`AWS_REGION\`, and \`ECR_REPOSITORY\` to enable OIDC push to ECR."
           } >> "${GITHUB_STEP_SUMMARY}"
+
+  promote-gitops:
+    name: Promote Immutable Tag to GitOps (ArgoCD)
+    runs-on: ubuntu-latest
+    needs: [container-build-scan-push]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && vars.AWS_ECR_ROLE_ARN != ''
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Bump immutable sha-* tag in k8s-gitops/overlays/eks
+        env:
+          TARGET_FILE: k8s-gitops/overlays/eks/kustomization.yaml
+        run: |
+          set -euo pipefail
+          NEW_TAG="sha-${GITHUB_SHA::7}"
+          sed -i -E "s|^([[:space:]]*newTag:).*|\1 ${NEW_TAG}|" "${TARGET_FILE}"
+          if git diff --quiet -- "${TARGET_FILE}"; then
+            echo "GitOps overlay already pinned to ${NEW_TAG}; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "${TARGET_FILE}"
+          git commit -m "chore(gitops): promote lab-service to ${NEW_TAG} [skip ci]"
+          git push origin main
+          {
+            echo "### GitOps Promotion Summary"
+            echo "- **Target**: \`${TARGET_FILE}\`"
+            echo "- **New Immutable Tag**: \`${NEW_TAG}\`"
+            echo "- **Next Step**: ArgoCD detects commit on \`main\` and performs zero-downtime RollingUpdate."
+          } >> "${GITHUB_STEP_SUMMARY}"

@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: lab-service
+  namespace: lab-app
+  labels:
+    app.kubernetes.io/name: lab-service
+    app.kubernetes.io/part-of: aws-eks-devsecops-lab
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: lab-service
