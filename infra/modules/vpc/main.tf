@@ -1,11 +1,10 @@
-data "aws_availability_zones" "available" {
-  state = "available"
-}
-
 data "aws_region" "current" {}
 
 locals {
-  azs = slice(data.aws_availability_zones.available.names, 0, 2)
+  azs = length(var.availability_zones) > 0 ? var.availability_zones : [
+    "${data.aws_region.current.region}a",
+    "${data.aws_region.current.region}b",
+  ]
 
   public_subnets   = [cidrsubnet(var.vpc_cidr, 8, 1), cidrsubnet(var.vpc_cidr, 8, 2)]
   private_subnets  = [cidrsubnet(var.vpc_cidr, 8, 11), cidrsubnet(var.vpc_cidr, 8, 12)]

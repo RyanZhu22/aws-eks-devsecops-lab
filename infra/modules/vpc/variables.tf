@@ -25,3 +25,9 @@ variable "enable_flow_logs" {
   type        = bool
   default     = true
 }
+
+variable "availability_zones" {
+  description = "Explicit pinned Availability Zones (defaults to <region>a and <region>b so AWS AZ expansion never triggers subnet recreation)"
+  type        = list(string)
+  default     = []
+}
