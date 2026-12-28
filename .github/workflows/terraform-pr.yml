@@ -1,0 +1,136 @@
+name: Terraform IaC DevSecOps
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/terraform-pr.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/**'
+      - '.github/workflows/terraform-pr.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: tf-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  TF_VERSION: 1.17.3
+
+jobs:
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: Validate root Terraform stacks
+        run: |
+          set -euo pipefail
+          for stack in infra/bootstrap infra/foundation; do
+            echo "=== Validating ${stack} ==="
+            terraform -chdir="${stack}" init -backend=false -input=false
+            terraform -chdir="${stack}" validate
+          done
+
+  iac-security-scan:
+    name: IaC Security (Trivy & Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Trivy IaC misconfiguration gate (blocks HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra
+          severity: HIGH,CRITICAL
+          exit-code: '1'
+          format: table
+
+      - name: Checkov Terraform compliance scan
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: infra
+          framework: terraform
+          output_format: cli
+          soft_fail: false
+          compact: true
+          quiet: true
+
+  terraform-plan-pr:
+    name: Terraform Plan (Read-Only OIDC)
+    runs-on: ubuntu-latest
+    needs: [terraform-validate, iac-security-scan]
+    if: github.event_name == 'pull_request' && vars.AWS_TF_PLAN_ROLE_ARN != '' && vars.TF_STATE_BUCKET != ''
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Assume Read-Only Terraform Plan Role via OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_TF_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'ap-east-1' }}
+          role-session-name: gha-tf-plan-${{ github.run_id }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+
+      - name: Run Terraform Plan on foundation stack
+        id: plan
+        working-directory: infra/foundation
+        env:
+          TF_VAR_aws_region: ${{ vars.AWS_REGION || 'ap-east-1' }}
+          TF_VAR_tf_state_bucket_name: ${{ vars.TF_STATE_BUCKET }}
+        run: |
+          terraform init -input=false \
+            -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}" \
+            -backend-config="key=foundation/terraform.tfstate" \
+            -backend-config="region=${{ vars.AWS_REGION || 'ap-east-1' }}"
+          terraform plan -no-color -input=false | tee plan.txt
+
+      - name: Comment Terraform Plan summary on PR
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const fs = require('fs');
+            const raw = fs.readFileSync('infra/foundation/plan.txt', 'utf8');
+            const trimmed = raw.length > 60000 ? raw.slice(0, 60000) + '\n... (truncated)' : raw;
+            const body = [
+              '### Terraform Plan (`infra/foundation`)',
+              '<details><summary>Show Plan Output</summary>',
+              '',
+              '```terraform',
+              trimmed,
+              '```',
+              '</details>'
+            ].join('\n');
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body
+            });
