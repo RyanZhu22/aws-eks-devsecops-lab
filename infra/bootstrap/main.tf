@@ -4,10 +4,11 @@ locals {
   state_bucket_name = "${var.project_name}-tfstate-${data.aws_caller_identity.current.account_id}-${var.aws_region}"
 }
 
-#checkov:skip=CKV_AWS_144:Cross-region replication omitted to keep lab cost within HKD 100 budget; enable CRR for production DR.
-#checkov:skip=CKV_AWS_18:Separate S3 access-logging bucket omitted for lab simplicity; enable CloudTrail S3 data events in production.
-#checkov:skip=CKV2_AWS_62:S3 event notifications are not required for a Terraform remote state bucket.
 resource "aws_s3_bucket" "tfstate" {
+  #checkov:skip=CKV_AWS_144:Cross-region replication omitted to stay within HKD 100 lab budget; enable CRR for production DR.
+  #checkov:skip=CKV_AWS_145:SSE-S3 AES256 used instead of KMS CMK (USD 1/month) to maintain HKD 0 foundation cost; use aws:kms in production.
+  #checkov:skip=CKV_AWS_18:Separate S3 access-logging bucket omitted for lab simplicity; enable CloudTrail S3 data events in production.
+  #checkov:skip=CKV2_AWS_62:S3 event notifications are not required for a Terraform remote state bucket.
   bucket = local.state_bucket_name
 
   lifecycle {
@@ -40,7 +41,6 @@ resource "aws_s3_bucket_versioning" "tfstate" {
   }
 }
 
-#checkov:skip=CKV_AWS_145:SSE-S3 AES256 used instead of KMS CMK (USD 1/month) to maintain HKD 0 foundation cost; use aws:kms in production.
 #trivy:ignore:AVD-AWS-0132 SSE-S3 AES256 used instead of KMS CMK (USD 1/month) to stay within HKD 100 lab budget; use KMS CMK in production.
 resource "aws_s3_bucket_server_side_encryption_configuration" "tfstate" {
   bucket = aws_s3_bucket.tfstate.id
