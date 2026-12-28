@@ -10,7 +10,7 @@ resources:
 # Updated automatically by GitHub Actions CI after immutable ECR push (sha-<short>)
 images:
   - name: 616532056168.dkr.ecr.ap-southeast-1.amazonaws.com/lab-service
-    newTag: sha-e620b3d
+    newTag: sha-7502c92
 
 patches:
   - path: patch-serviceaccount.yaml
