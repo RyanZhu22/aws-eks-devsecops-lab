@@ -28,5 +28,5 @@ A production-oriented cloud-native reference lab demonstrating end-to-end **DevS
 ## Architecture Milestones
 - [x] **Phase 1 — Hardened Microservice & DevSecOps CI**: Java 21 / Spring Boot 4.2.1 (0 HIGH/CRITICAL CVEs), non-root `uid=10001` multi-stage image, Gitleaks, Semgrep SAST, Checkstyle + unit tests, Trivy FS/Image blocking gates, SARIF upload, CycloneDX SBOM.
 - [x] **Phase 2 — Terraform Remote State, GitHub OIDC & IaC Security CI**: Lifecycle-separated S3 remote state (`use_lockfile`), immutable Amazon ECR with FinOps retention cap, branch-pinned GitHub OIDC roles (zero static AWS keys), Trivy + Checkov PR gates.
-- [ ] **Phase 3 — Modular VPC / RDS / EKS & ArgoCD GitOps**: 2-AZ VPC, private PostgreSQL, Amazon EKS (IRSA), Helm/Kustomize, External Secrets Operator, Default-Deny `NetworkPolicy`, Kyverno.
-- [ ] **Phase 4 — Observability & SRE Failure Drills**: `kube-prometheus-stack` + Loki, RED/JVM dashboards, SLI/SLO burn-rate alerts, and 3+ documented blameless post-mortems.
+- [x] **Phase 3 — Modular VPC / RDS / EKS & ArgoCD GitOps (Code Complete)**: 2-AZ VPC, private PostgreSQL, Amazon EKS (IRSA), Kustomize `base` + `kind`/`eks` overlays, External Secrets Operator (SSM), Default-Deny `NetworkPolicy`, Kyverno policies, ArgoCD app, CI→GitOps tag promotion, and K8s DevSecOps CI.
+- [ ] **Phase 4 — Observability, Live Cluster Verification & SRE Failure Drills**: `kube-prometheus-stack` + Loki, RED/JVM dashboards, SLI/SLO burn-rate alerts, 3+ documented blameless post-mortems, and short live EKS verification.
