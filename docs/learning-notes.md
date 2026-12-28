@@ -46,3 +46,10 @@ Record every real error you hit and how you fixed it — these become your stron
   - `argocd/application-eks.yaml`: Pull-based GitOps Application with `automated.prune` & `selfHeal`.
 - Connected full **CI → GitOps CD** loop via `promote-gitops` job in `.github/workflows/ci.yml` (bumps `newTag` to `sha-<short>` with `[skip ci]`). Note for banking production: switch direct `main` push to opening an automated promotion PR protected by branch approval rules.
 - Added `.github/workflows/k8s-pr.yml` (SHA256-verified `kubeconform` schema validation + Trivy K8s + Checkov K8s compliance gates on rendered manifests).
+
+## Observability Stack (Prometheus + Grafana + Alertmanager)
+- Added declarative **`kube-prometheus-stack` (`96.11.1`)** monitoring stack under `k8s-gitops/observability/` managed via multi-source ArgoCD `Application` (`k8s-gitops/argocd/application-monitoring.yaml`):
+  - `ServiceMonitor` scraping Spring Boot `/actuator/prometheus` every `15s`.
+  - `PrometheusRule` with 6 real SRE alerts: 5xx error ratio SLO burn (`> 5%`), P99 latency (`> 300ms`), container memory saturation (`> 80%` limit — early warning before `OOMKilled` Exit Code 137), JVM GC pause (`> 500ms`), CrashLoop restarts, and unavailable replicas.
+  - Auto-provisioned Grafana dashboard (`grafana_dashboard: "1"` sidecar ConfigMap) with 10 panels covering **RED Golden Signals + Container Cgroup Memory vs Limit + JVM Heap + GC Pause + CPU + Replicas**.
+  - FinOps sizing: `retention: 2d`, compact CPU/memory limits, ClusterIP + `kubectl port-forward` (avoids paying for a second public ALB).

@@ -52,6 +52,12 @@ jobs:
             kubectl kustomize "k8s-gitops/overlays/${overlay}" > "/tmp/rendered/${overlay}.yaml"
             kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 "/tmp/rendered/${overlay}.yaml"
           done
+          echo "=== Rendering k8s-gitops/observability ==="
+          kubectl kustomize k8s-gitops/observability > /tmp/rendered/observability.yaml
+          kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.32.0 /tmp/rendered/observability.yaml
+          echo "=== Validating Grafana dashboard JSON ==="
+          python3 -c 'import json, yaml; d = yaml.safe_load(open("k8s-gitops/observability/grafana-dashboard-configmap.yaml")); json.loads(d["data"]["lab-service-sre-overview.json"]); print("GRAFANA_DASHBOARD_JSON_VALID")' 2>/dev/null || \
+            ruby -ryaml -rjson -e 'd = YAML.load_file("k8s-gitops/observability/grafana-dashboard-configmap.yaml"); JSON.parse(d["data"]["lab-service-sre-overview.json"]); puts "GRAFANA_DASHBOARD_JSON_VALID"'
           echo "=== Validating Kyverno & ArgoCD manifests ==="
           kubeconform -strict -summary -ignore-missing-schemas k8s-gitops/policies/kyverno k8s-gitops/argocd
 

@@ -1,0 +1,97 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lab-service-sre-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+    app.kubernetes.io/name: lab-service
+    app.kubernetes.io/part-of: aws-eks-devsecops-lab
+spec:
+  groups:
+    - name: lab-service.slo
+      interval: 30s
+      rules:
+        - alert: LabServiceHighErrorRate
+          expr: |
+            (
+              sum(rate(http_server_requests_seconds_count{namespace="lab-app",status=~"5.."}[5m]))
+              /
+              clamp_min(sum(rate(http_server_requests_seconds_count{namespace="lab-app"}[5m])), 0.001)
+            ) > 0.05
+          for: 2m
+          labels:
+            severity: critical
+            service: lab-service
+            slo: availability
+          annotations:
+            summary: "lab-service 5xx error rate > 5% (SLO burn)"
+            description: "Error ratio has exceeded 5% for 2m (current: {{ $value | humanizePercentage }}). Check recent ArgoCD syncs, Pod logs, and RDS connectivity."
+
+        - alert: LabServiceHighLatencyP99
+          expr: |
+            histogram_quantile(
+              0.99,
+              sum by (le) (rate(http_server_requests_seconds_bucket{namespace="lab-app",uri!~"/actuator.*"}[5m]))
+            ) > 0.3
+          for: 5m
+          labels:
+            severity: warning
+            service: lab-service
+            slo: latency
+          annotations:
+            summary: "lab-service P99 latency > 300ms"
+            description: "P99 latency is {{ $value | humanizeDuration }} over the last 5m, exceeding the 300ms SLO target."
+
+    - name: lab-service.saturation-and-health
+      interval: 30s
+      rules:
+        - alert: LabServiceMemorySaturation
+          expr: |
+            (
+              max by (pod) (container_memory_working_set_bytes{namespace="lab-app",container="lab-service"})
+              /
+              clamp_min(max by (pod) (kube_pod_container_resource_limits{namespace="lab-app",container="lab-service",resource="memory"}), 1)
+            ) > 0.80
+          for: 5m
+          labels:
+            severity: warning
+            service: lab-service
+          annotations:
+            summary: "lab-service Pod {{ $labels.pod }} memory > 80% of limit"
+            description: "Container working set memory is at {{ $value | humanizePercentage }} of its Cgroup limit. Risk of OOMKilled (Exit Code 137) — inspect JVM heap vs non-heap."
+
+        - alert: LabServiceHighJvmGcPause
+          expr: |
+            max by (pod) (jvm_gc_pause_seconds_max{namespace="lab-app"}) > 0.5
+          for: 2m
+          labels:
+            severity: warning
+            service: lab-service
+          annotations:
+            summary: "lab-service Pod {{ $labels.pod }} GC pause > 500ms"
+            description: "Longest JVM GC pause reached {{ $value | humanizeDuration }}, which can trigger readiness/liveness probe flakiness."
+
+        - alert: LabServicePodCrashLooping
+          expr: |
+            increase(kube_pod_container_status_restarts_total{namespace="lab-app",container="lab-service"}[10m]) > 2
+          for: 1m
+          labels:
+            severity: critical
+            service: lab-service
+          annotations:
+            summary: "lab-service Pod {{ $labels.pod }} restarting frequently"
+            description: "Pod restarted {{ $value | printf \"%.0f\" }} times in 10 minutes. Run kubectl logs --previous and kubectl describe pod."
+
+        - alert: LabServiceUnavailableReplicas
+          expr: |
+            kube_deployment_status_replicas_available{namespace="lab-app",deployment="lab-service"}
+            <
+            kube_deployment_spec_replicas{namespace="lab-app",deployment="lab-service"}
+          for: 5m
+          labels:
+            severity: critical
+            service: lab-service
+          annotations:
+            summary: "lab-service available replicas below desired count"
+            description: "Only {{ $value }} replica(s) available for more than 5 minutes."
